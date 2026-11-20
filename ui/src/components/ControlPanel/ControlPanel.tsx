@@ -47,11 +47,12 @@ export default function ControlPanel() {
         <SliderControl
           label="Level"
           min={0}
-          max={2}
+          max={1} //replace with 2 if want 200% (can boost along with turn down)
           step={0.01}
           defaultValue={1.0}
           node="gain-1"
           param="gain"
+          formatValue={(v) => `${Math.round(v * 100)}%`}
         />
       </div>
 

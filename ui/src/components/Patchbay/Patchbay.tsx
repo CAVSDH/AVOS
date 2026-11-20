@@ -40,10 +40,11 @@ function linearToDb(linear: number): number {
 
 // --- Meter Bar Component ---
 function MeterBar({ level, clipping }: { level: number; clipping: boolean }) {
-  const clamped = Math.min(1, Math.max(0, level));
+  const db = linearToDb(level);
+  const percent = Math.min(100, Math.max(0, ((db+60) / 60) * 100));
   return (
     <div className="patchbay-meter">
-      <div className="patchbay-meter-fill" style={{ width: `${clamped * 100}%` }} />
+      <div className="patchbay-meter-fill" style={{ width: `${percent}%` }} />
       <div className={`patchbay-meter-clip ${clipping ? 'patchbay-meter-clip--active' : ''}`} />
     </div>
   );

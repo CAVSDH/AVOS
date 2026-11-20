@@ -61,7 +61,7 @@ void EngineWebSocketServer::handleMessage(const std::string& raw)
         reply->setProperty("from", juce::String(fromName));
         reply->setProperty("to", juce::String(toName));
 
-        broadcast(juce::JSON::toString(reply.getDataSource()));
+        broadcast(juce::JSON::toString(juce::var(reply.get())).toStdString());
     }
     else if (type == "getEndpoints")
     {
