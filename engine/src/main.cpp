@@ -144,8 +144,8 @@ int main()
             float micLevel = callback.inputMeter.getLevel();
             float outLevel = callback.outputMeter.getLevel();
 
-            wsServer.broadcastLevels("mic-1", micLevel, micLevel);
-            wsServer.broadcastLevels("speaker-out", outLevel, outLevel);
+            wsServer.broadcastLevels("mic-1", callback.inputMeter.takePeak(), micLevel);
+            wsServer.broadcastLevels("speaker-out", callback.outputMeter.takePeak(), outLevel);
 
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
