@@ -28,10 +28,13 @@ target_sources(av_flow_engine PRIVATE
     src/MixMinusBus.h 
     src/EngineWebSocketServer.cpp   
     src/EngineWebSocketServer.h  
-    src/GateProcessor.h  
+    src/GateProcessor.h 
+    src/AppSourceDetector.cpp
+    src/AppSourceDetector.h 
 )
 
 target_link_libraries(av_flow_engine PRIVATE 
+    ole32
     juce::juce_audio_devices 
     juce::juce_audio_processors
     juce::juce_dsp

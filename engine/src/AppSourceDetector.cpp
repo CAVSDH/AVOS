@@ -1,0 +1,81 @@
+#define NOMINMAX
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <audiopolicy.h>
+#include <wrl/client.h>
+#include <juce_core/juce_core.h>
+#include "AppSourceDetector.h"
+
+using Microsoft::WRL::ComPtr; //calls Release()
+
+static std::string exeNameForPid(DWORD pid) {
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) return {}; //app is alr closed
+    wchar_t path [MAX_PATH];
+    DWORD size = MAX_PATH;
+    std::string name;
+    if (QueryFullProcessImageNameW(h, 0, path, &size))
+        name = juce::File(juce::String(path)).getFileName().toStdString();
+    CloseHandle(h);
+    return name;
+}
+
+static std::vector<AudioApp> collectApps() {
+    std::vector<AudioApp> apps;
+
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+    return apps;
+
+    //every active output device, not just default (zoom might be ysing cable iinput
+    ComPtr<IMMDeviceCollection> devices;
+    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices)))
+    return apps;
+
+    UINT deviceCount = 0;
+    devices->GetCount(&deviceCount);
+    for (UINT d = 0; d < deviceCount; ++d) {
+        ComPtr<IMMDevice> device;
+        if (FAILED(devices->Item(d, &device))) continue;
+
+        ComPtr<IAudioSessionManager2> manager;
+        if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(manager.GetAddressOf()))))
+            continue;
+
+        ComPtr<IAudioSessionEnumerator> sessions;
+        if (FAILED(manager->GetSessionEnumerator(&sessions))) continue;
+
+        int sessionCount = 0;
+        sessions->GetCount(&sessionCount);
+
+        for (int s = 0; s < sessionCount; ++s) {
+            ComPtr<IAudioSessionControl> control;
+            if(FAILED(sessions->GetSession(s, &control))) continue;
+
+            AudioSessionState state;
+            if (FAILED(control->GetState(&state)) || state == AudioSessionStateExpired) continue;
+
+            ComPtr<IAudioSessionControl2> control2;
+            if (FAILED(control.As(&control2))) continue;
+            if (control2->IsSystemSoundsSession() == S_OK) continue; //suppresses make the windows notif sound lol
+
+            DWORD pid = 0;
+            control2->GetProcessId(&pid);
+            std::string exe = exeNameForPid(pid);
+            if (exe.empty()) continue;
+
+            apps.push_back({ exe, pid, state == AudioSessionStateActive });
+
+        }
+    }
+    return apps;
+}
+
+std::vector<AudioApp> listAudioApps() {
+    //windows audio APIs need COM set up on this thread
+    HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    std::vector<AudioApp> apps = collectApps(); //a;; comptrs released inside here
+
+    if (SUCCEEDED(init)) CoUninitialize(); //only undo what i did
+    return apps;
+}

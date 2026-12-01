@@ -25,17 +25,17 @@ public:
         float rms = std::sqrt(sum / (numChannels * numSamples));
         currentLevel.store(rms, std::memory_order_relaxed);
 
-        //take the highest peak since the last 10 sec check, so short sounds like loud claps dont get missed
+        //take the highest peak since the last 100ms check, so short sounds like loud claps dont get missed
         const float blockPeak = buffer.getMagnitude(0, numSamples);
         float previous = currentPeak.load(std::memory_order_relaxed);
-        while(blockPeak > previous && !currentPEak.compare_exchange_weak(previous, blockPeak, std::memory_order_relaxed)) {}
+        while(blockPeak > previous && !currentPeak.compare_exchange_weak(previous, blockPeak, std::memory_order_relaxed)) {}
     }
 
     float getLevel() const {
         return currentLevel.load(std::memory_order_relaxed);
     }
 
-    float takePeak() const {
+    float takePeak() {
         return currentPeak.exchange(0.0f, std::memory_order_relaxed);
     }
 

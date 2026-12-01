@@ -6,12 +6,14 @@
 
 #include "EngineWebSocketServer.h"
 #include "EngineAudioCallback.h"
+#include "AppSourceDetector.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <iostream>
 #include <thread>
 #include <chrono>
 #include <atomic>
 #include <algorithm>
+#include "AppSourceDetector.h"
 
 std::string renderMeterBar(float level, int width = 15) {
     int filled = static_cast<int>(level * width * 6.0f);
@@ -56,6 +58,9 @@ int main()
         std::cout << "Active output channels: " << device->getOutputChannelNames().joinIntoString(", ") << std::endl;
     }
 
+        std::cout << "--- Apps with audio ---" << std::endl;
+        for (const auto& app : listAudioApps())
+            std::cout << app.exe << "  pid " << app.pid << (app.active ? " (playing)" : "") <<std::endl; 
     // CHANGED: EngineAudioCallback + addAudioCallback moved up here — BEFORE any
     // graph nodes are created or connected. addAudioCallback triggers
     // audioDeviceAboutToStart(), which calls routingGraph.prepare(), which is what
