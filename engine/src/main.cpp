@@ -172,7 +172,23 @@ int main()
             {
                 std::cout << "\n---Apps with audio ---\n" << (list.empty() ? "(none)\n" : list) << std::flush;
                 lastList = list;
-             }
+            }
+
+            //detection step 3: send list to UI as JSON
+            juce::Array<juce::var> appArray;
+            for (const auto& [exe, playing] : apps)
+            {
+                juce::DynamicObject::Ptr a = new juce::DynamicObject();
+                a->setProperty("id", juce::String("app:" + exe));
+                a->setProperty("name", juce::String(exe));
+                a->setProperty("active", playing);
+                appArray.add(juce::var(a.get()));
+            }
+            juce::DynamicObject::Ptr msg = new juce::DynamicObject();
+            msg->setProperty("type", "audioApps");
+            msg->setProperty("active", appArray);
+            wsServer.broadcast(juce::JSON::toString(juce::var(msg.get()), true).toStdString());
+
             //wait 2 secs in small steps so shutdown doesnt hang
             for (int i = 0; i < 20 && detectorRunning; ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
