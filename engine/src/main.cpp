@@ -14,6 +14,7 @@
 #include <atomic>
 #include <algorithm>
 #include "AppSourceDetector.h"
+#include <map>
 
 std::string renderMeterBar(float level, int width = 15) {
     int filled = static_cast<int>(level * width * 6.0f);
@@ -57,10 +58,6 @@ int main()
         std::cout << "Active output device: " << device->getName() << std::endl;
         std::cout << "Active output channels: " << device->getOutputChannelNames().joinIntoString(", ") << std::endl;
     }
-
-        std::cout << "--- Apps with audio ---" << std::endl;
-        for (const auto& app : listAudioApps())
-            std::cout << app.exe << "  pid " << app.pid << (app.active ? " (playing)" : "") <<std::endl; 
     // CHANGED: EngineAudioCallback + addAudioCallback moved up here — BEFORE any
     // graph nodes are created or connected. addAudioCallback triggers
     // audioDeviceAboutToStart(), which calls routingGraph.prepare(), which is what
@@ -156,6 +153,32 @@ int main()
         }
     });
 
+    //detection pt 2: check apps with audio every 2 secs, print only when list changes
+    std::atomic<bool> detectorRunning{true};
+    std::thread detectorThread( [&] ()
+    {
+        std::string lastList;
+        while (detectorRunning)
+        {
+            std::map<std::string, bool> apps; //exe name -> playing?
+            for (const auto& app : listAudioApps())
+                apps[app.exe] = apps[app.exe] || app.active;
+
+            std::string list;
+            for (const auto& [exe, playing] : apps)
+                list += exe + (playing ? "  (playing)" : "") + "\n";
+
+            if (list != lastList)
+            {
+                std::cout << "\n---Apps with audio ---\n" << (list.empty() ? "(none)\n" : list) << std::flush;
+                lastList = list;
+             }
+            //wait 2 secs in small steps so shutdown doesnt hang
+            for (int i = 0; i < 20 && detectorRunning; ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+});
+
     std::cout << "========================================" << std::endl;
     std::cout << "  AVOS Audio Engine: Pan & Gain Demo   " << std::endl;
     std::cout << "========================================" << std::endl;
@@ -202,6 +225,9 @@ int main()
     levelsRunning = false;
     if (levelsThread.joinable())
         levelsThread.join();
+    detectorRunning = false;
+    if (detectorThread.joinable())
+        detectorThread.join();
     wsServer.stop();
     std::cout << "\nEngine shut down cleanly." << std::endl;
     return 0;
