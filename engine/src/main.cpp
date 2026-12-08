@@ -189,6 +189,21 @@ int main()
             msg->setProperty("apps", appArray);
             wsServer.broadcast(juce::JSON::toString(juce::var(msg.get()), true).toStdString());
 
+            //hardware detection: send mics and speakers as their own list
+            juce::Array<juce::var> devArray;
+            for (const auto& dev : listAudioDevices())
+            {
+                juce::DynamicObject::Ptr d = new juce::DynamicObject();
+                d->setProperty("id", juce::String(std::string("dev:") + (dev.isInput ? "in:" : "out:") + dev.name));
+                d->setProperty("name", juce::String(dev.name));
+                d->setProperty("kind", dev.isInput ? "source" : "destination");
+                devArray.add(juce::var(d.get()));
+            }
+            juce::DynamicObject::Ptr devMsg = new juce::DynamicObject();
+            devMsg->setProperty("type", "audioDevices");
+            devMsg->setProperty("devices", devArray);
+            wsServer.broadcast(juce::JSON::toString(juce::var(devMsg.get()), true).toStdString());
+
             //wait 2 secs in small steps so shutdown doesnt hang
             for (int i = 0; i < 20 && detectorRunning; ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -229,7 +244,7 @@ int main()
     panner->setPanner(-1.0f);
     runInteractiveStage("Stage 2: Hard Left Pan (-1.0f)");
 
-    // Stage 3: Hard Right
+    // Stage 3: Hard Right 
     panner->setPanner(1.0f);
     runInteractiveStage("Stage 3: Hard Right Pan (+1.0f)");
 

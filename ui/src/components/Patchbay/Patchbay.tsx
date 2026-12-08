@@ -21,6 +21,7 @@ import {
   onDisconnectAck,
   onLevels,
   onAudioApps,
+  onAudioDevices,
   sendConnect,
   sendDisconnect,
   type EngineEndpoint,
@@ -102,6 +103,7 @@ export default function Patchbay() {
   const clipTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const flowRef = useRef<ReactFlowInstance<Node<PortNodeData>, Edge> | null>(null);
   const appCount = useRef(0);
+  const devCount = useRef(0);
 
   // Subscribe to endpoint configuration updates from engine
   useEffect(() => {
@@ -109,7 +111,7 @@ export default function Patchbay() {
       //keep app boxes when engine resents its endpoints so they dont vanish for 2 secs
       setNodes((prev) => [
         ...layoutEndpoints(msg.endpoints),
-        ...prev.filter((n) => n.id.startsWith("app:")),
+        ...prev.filter((n) => n.id.startsWith("app:") || n.id.startsWith("dev:")),
       ]);
 
       setEdges(
@@ -193,6 +195,38 @@ export default function Patchbay() {
       if (( msg.apps ?? []).length !== appCount.current) {
         appCount.current = (msg.apps ?? []).length;
         setTimeout(() => flowRef.current?.fitView({ padding: 0.2}), 50);
+      }
+    });
+    return unsubscribe;
+  }, [setNodes]);
+
+  // Hardware detection pt 4, show each mic/speaker as a box
+  useEffect(() => {
+    const unsubscribe = onAudioDevices((msg) => {
+      const devices = msg.devices ?? [];
+      setNodes((prev) => {
+        const others = prev.filter((n) => !n.id.startsWith("dev:"));
+        // engine boxes only (no app:/dev prefix) decide where devices start
+        const engineOnly = others.filter((n) => !n.id.startsWith("app:"));
+        const sourceRows = engineOnly.filter((n) => n.type === "source").length;
+        const destRows = engineOnly.filter((n) => n.type === "destination").length;
+        let s = 0, d = 0;
+        const devNodes = devices.map((dev) => {
+          const existing = prev.find((n) => n.id === dev.id);
+          const row = dev.kind === "source" ? sourceRows + s++ : destRows + d++;
+          return {
+            id: dev.id,
+            type: dev.kind,
+            position: existing?.position ?? { x: COLUMN_X[dev.kind], y: ROW_START_Y + row * ROW_HEIGHT },
+            data: { label: dev.name, level: 0, clipping: false },
+            connectable: false, //display only for now
+          } as Node<PortNodeData>;
+        });
+        return [...others, ...devNodes];
+      });
+      if (devices.length !== devCount.current) {
+        devCount.current = devices.length;
+        setTimeout(() => flowRef.current?.fitView({ padding: 0.2 }), 50);
       }
     });
     return unsubscribe;

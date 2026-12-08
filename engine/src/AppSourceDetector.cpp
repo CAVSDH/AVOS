@@ -88,3 +88,53 @@ std::vector<AudioApp> listAudioApps() {
     if (SUCCEEDED(init)) CoUninitialize(); //only undo what i did
     return apps;
 }
+
+//windows ID for a device's display name (PKEY_Device_FriendlyName)
+static const PROPERTYKEY kFriendlyName =
+    { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
+
+static std::vector<AudioDevice> collectDevices() {
+    std::vector<AudioDevice> result;
+
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+        return result;
+
+    //eAll = inputs and outputs
+    ComPtr<IMMDeviceCollection> devices;
+    if (FAILED(enumerator->EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE, &devices)))
+        return result;
+    
+    UINT count = 0;
+    devices->GetCount(&count);
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> device;
+        if (FAILED(devices->Item(i, &device))) continue;
+
+        //is it an input (eCapture) or ouput (eRender)?
+        ComPtr<IMMEndpoint> endpoint;
+        EDataFlow flow = eRender;
+        if (FAILED(device.As(&endpoint)) || FAILED(endpoint->GetDataFlow(&flow))) continue;
+
+        //Its display name
+        ComPtr<IPropertyStore> props;
+        if (FAILED(device->OpenPropertyStore(STGM_READ, &props))) continue;
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        std::string name;
+        if (SUCCEEDED(props->GetValue(kFriendlyName, &value)) && value.vt == VT_LPWSTR)
+            name = juce::String(value.pwszVal).toStdString();
+        PropVariantClear(&value);
+        if (name.empty()) continue;
+
+        result.push_back({ name, flow == eCapture });
+    }
+    return result;
+}
+
+std::vector<AudioDevice> listAudioDevices() {
+    HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    std::vector<AudioDevice> result = collectDevices();
+    if (SUCCEEDED(init)) CoUninitialize();
+    return result;
+}

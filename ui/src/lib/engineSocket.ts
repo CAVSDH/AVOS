@@ -54,13 +54,25 @@ interface AudioAppsMessage {
   apps: AudioApp[];
 }
 
+export interface AudioDevice {
+  id: string; //dev:Speakers (realtek(r) audio)"
+  name: string; 
+  kind: EndpointKind; // "source" = mic, "destination" = speaker
+}
+
+interface AudioDevicesMessage {
+  type: "audioDevices";
+  devices: AudioDevice[];
+}
+
 type EngineMessage = 
   | EndpointsMessage 
   | ConnectAckMessage 
   | DisconnectAckMessage
   | LevelsMessage 
   | DeviceListMessage
-  | AudioAppsMessage;
+  | AudioAppsMessage
+  | AudioDevicesMessage;
 
 type Listener<T> = (payload: T) => void;
 
@@ -70,6 +82,7 @@ const disconnectAckListeners = new Set<Listener<DisconnectAckMessage>>();
 const levelsListeners = new Set<Listener<LevelsMessage>>();
 const deviceListListeners = new Set<Listener<DeviceListMessage>>();
 const audioAppsListeners = new Set<Listener<AudioAppsMessage>>();
+const audioDevicesListeners = new Set<Listener<AudioDevicesMessage>>(); 
 
 let socket: WebSocket | null = null;
 
@@ -108,6 +121,9 @@ function connect(url = 'ws://localhost:9001') {
         break;
       case "audioApps":
         audioAppsListeners.forEach((fn) => fn(msg));
+        break;
+      case "audioDevices":
+        audioDevicesListeners.forEach((fn) => fn(msg));
         break;
       default:
         console.warn('engineSocket: unhandled message type', msg);
@@ -169,3 +185,7 @@ export function sendSetParam(node: string, param: string, value: number) {
   socket?.send(JSON.stringify({ type: 'setParam', node, param, value }));
 }
 
+export function onAudioDevices(fn: Listener<AudioDevicesMessage>) {
+  audioDevicesListeners.add(fn);
+  return () => audioDevicesListeners.delete(fn);
+}
