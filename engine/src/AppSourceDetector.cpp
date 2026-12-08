@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 #include <juce_core/juce_core.h>
 #include "AppSourceDetector.h"
+#include <endpointvolume.h> // IAudioMeterInformation level meter for each app
 
 using Microsoft::WRL::ComPtr; //calls Release()
 
@@ -61,11 +62,19 @@ static std::vector<AudioApp> collectApps() {
 
             DWORD pid = 0;
             control2->GetProcessId(&pid);
+            if (pid == GetCurrentProcessId()) continue; //skip AVOS's id 
             std::string exe = exeNameForPid(pid);
             if (exe.empty()) continue;
 
-            apps.push_back({ exe, pid, state == AudioSessionStateActive });
-
+            //"Active" only means that the stream is open (paused Chrome stays open)
+            //Ask session level meter whether the app is actually making sound
+            float peak = 0.0f;
+            ComPtr<IAudioMeterInformation> meter;
+            if (SUCCEEDED(control.As(&meter)))
+                meter->GetPeakValue(&peak); //0.0 = silent, 1.0 = full scale
+            
+            bool playing = (state == AudioSessionStateActive) && (peak > 0.001f); //above ~-60dB
+            apps.push_back({ exe, pid, playing});
         }
     }
     return apps;

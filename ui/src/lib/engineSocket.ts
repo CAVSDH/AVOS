@@ -43,12 +43,24 @@ interface DeviceListMessage {
   devices: string[];
 }
 
+export interface AudioApp {
+  id: string; // like "app:chrome.exe"
+  name: string; // like "chrome.exe"
+  active: boolean; //true when something is playing
+}
+
+interface AudioAppsMessage {
+  type: "audioApps";
+  apps: AudioApp[];
+}
+
 type EngineMessage = 
   | EndpointsMessage 
   | ConnectAckMessage 
   | DisconnectAckMessage
   | LevelsMessage 
-  | DeviceListMessage;
+  | DeviceListMessage
+  | AudioAppsMessage;
 
 type Listener<T> = (payload: T) => void;
 
@@ -57,6 +69,7 @@ const connectAckListeners = new Set<Listener<ConnectAckMessage>>();
 const disconnectAckListeners = new Set<Listener<DisconnectAckMessage>>();
 const levelsListeners = new Set<Listener<LevelsMessage>>();
 const deviceListListeners = new Set<Listener<DeviceListMessage>>();
+const audioAppsListeners = new Set<Listener<AudioAppsMessage>>();
 
 let socket: WebSocket | null = null;
 
@@ -92,6 +105,9 @@ function connect(url = 'ws://localhost:9001') {
         break;
       case 'deviceList':
         deviceListListeners.forEach((fn) => fn(msg));
+        break;
+      case "audioApps":
+        audioAppsListeners.forEach((fn) => fn(msg));
         break;
       default:
         console.warn('engineSocket: unhandled message type', msg);
@@ -135,6 +151,10 @@ export function onDeviceList(fn: Listener<DeviceListMessage>) {
   return () => deviceListListeners.delete(fn);
 }
 
+export function onAudioApps(fn: Listener<AudioAppsMessage>) {
+  audioAppsListeners.add(fn);
+  return () => audioAppsListeners.delete(fn);
+}
 export function sendConnect(from: string, to: string) {
   socket?.send(JSON.stringify({ type: 'connect', from, to }));
 }

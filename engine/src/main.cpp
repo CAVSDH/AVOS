@@ -186,7 +186,7 @@ int main()
             }
             juce::DynamicObject::Ptr msg = new juce::DynamicObject();
             msg->setProperty("type", "audioApps");
-            msg->setProperty("active", appArray);
+            msg->setProperty("apps", appArray);
             wsServer.broadcast(juce::JSON::toString(juce::var(msg.get()), true).toStdString());
 
             //wait 2 secs in small steps so shutdown doesnt hang

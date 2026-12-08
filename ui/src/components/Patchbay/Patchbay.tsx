@@ -12,6 +12,7 @@ import {
   type Edge,
   type Connection,
   type NodeProps,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -19,6 +20,7 @@ import {
   onConnectAck,
   onDisconnectAck,
   onLevels,
+  onAudioApps,
   sendConnect,
   sendDisconnect,
   type EngineEndpoint,
@@ -98,11 +100,18 @@ export default function Patchbay() {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PortNodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const clipTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const flowRef = useRef<ReactFlowInstance<Node<PortNodeData>, Edge> | null>(null);
+  const appCount = useRef(0);
 
   // Subscribe to endpoint configuration updates from engine
   useEffect(() => {
     const unsubscribe = onEndpoints((msg) => {
-      setNodes(layoutEndpoints(msg.endpoints));
+      //keep app boxes when engine resents its endpoints so they dont vanish for 2 secs
+      setNodes((prev) => [
+        ...layoutEndpoints(msg.endpoints),
+        ...prev.filter((n) => n.id.startsWith("app:")),
+      ]);
+
       setEdges(
         msg.connections.map((c) => ({
           id: `${c.from}->${c.to}`,
@@ -156,6 +165,35 @@ export default function Patchbay() {
             : n,
         ),
       );
+    });
+    return unsubscribe;
+  }, [setNodes]);
+
+  //detection pt 3.5, show each app with audio as a box in the source col
+  useEffect(() => {
+    const unsubscribe = onAudioApps((msg) => {
+      setNodes((prev) => {
+        const engineNodes = prev.filter((n) => !n.id.startsWith("app:"));
+        const sourceCount = engineNodes.filter((n) => n.type === "source").length;
+        const appNodes = (msg.apps ?? []).map((app, i) => {
+          const existing = prev.find((n) => n.id === app.id);
+          return {
+            id: app.id,
+            type: "source",
+            // keep box where the user dragged it, new ones stack under sources
+            position: existing?.position ?? { x: COLUMN_X.source, y: ROW_START_Y + (sourceCount + i) * ROW_HEIGHT },
+            data: { label: app.name, level: 0, clipping: false },
+            connectable: false, //only display until v3 can route per-app audio
+            style: { opacity: app.active ? 1 : 0.45 }, //grey out apps that arent playing
+          } as Node<PortNodeData>;
+        });
+        return [...engineNodes, ...appNodes];
+      });
+      //zoom to fit whenever an app box is added or removed
+      if (( msg.apps ?? []).length !== appCount.current) {
+        appCount.current = (msg.apps ?? []).length;
+        setTimeout(() => flowRef.current?.fitView({ padding: 0.2}), 50);
+      }
     });
     return unsubscribe;
   }, [setNodes]);
