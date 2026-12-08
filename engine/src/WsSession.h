@@ -69,7 +69,11 @@ private:
             if (onClose) onClose(shared_from_this());
             return;
         }
-        if (ec) return;
+        if (ec) 
+        {
+            if (onClose) onClose(shared_from_this());
+            return;
+        }
 
         std::string message = beast::buffers_to_string(buffer.data());
         buffer.consume(buffer.size());

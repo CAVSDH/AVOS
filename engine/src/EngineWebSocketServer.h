@@ -193,6 +193,11 @@ private:
                     session->setOpenHandler(
                         [this](std::shared_ptr<WsSession> s)
                         {
+                            {
+                                std::lock_guard<std::mutex> lock(sessionsMutex);
+                                sessions.insert(s); 
+                            }
+                            
                             if (deviceListProvider)
                             {
                                 auto devices = deviceListProvider();
@@ -213,11 +218,11 @@ private:
                             s->send(buildEndpointsMessage());
                         });
 
-                    {
+                    /*/
                         std::lock_guard<std::mutex> lock(sessionsMutex);
                         sessions.insert(session);
-                    }
-
+                    } commenting out because engine wont run after detection ui code pt 3.5
+                    **/
                     session->run();
                 }
 
