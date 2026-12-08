@@ -184,7 +184,7 @@ export default function Patchbay() {
             type: "source",
             // keep box where the user dragged it, new ones stack under sources
             position: existing?.position ?? { x: COLUMN_X.source, y: ROW_START_Y + (sourceCount + i) * ROW_HEIGHT },
-            data: { label: app.name, level: 0, clipping: false },
+            data: { label: app.name, level: existing?.data.level ?? 0, clipping: existing?.data.clipping ?? false },
             connectable: false, //only display until v3 can route per-app audio
             style: { opacity: app.active ? 1 : 0.45 }, //grey out apps that arent playing
           } as Node<PortNodeData>;
@@ -218,7 +218,7 @@ export default function Patchbay() {
             id: dev.id,
             type: dev.kind,
             position: existing?.position ?? { x: COLUMN_X[dev.kind], y: ROW_START_Y + row * ROW_HEIGHT },
-            data: { label: dev.name, level: 0, clipping: false },
+            data: { label: dev.name, level: existing?.data.level ?? 0, clipping: existing?.data.clipping ?? false },
             connectable: false, //display only for now
           } as Node<PortNodeData>;
         });

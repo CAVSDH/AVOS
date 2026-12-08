@@ -74,7 +74,7 @@ static std::vector<AudioApp> collectApps() {
                 meter->GetPeakValue(&peak); //0.0 = silent, 1.0 = full scale
             
             bool playing = (state == AudioSessionStateActive) && (peak > 0.001f); //above ~-60dB
-            apps.push_back({ exe, pid, playing});
+            apps.push_back({ exe, pid, playing, peak });
         }
     }
     return apps;
@@ -127,7 +127,12 @@ static std::vector<AudioDevice> collectDevices() {
         PropVariantClear(&value);
         if (name.empty()) continue;
 
-        result.push_back({ name, flow == eCapture });
+        //devices own level meter
+        float peak = 0.0f;
+        ComPtr<IAudioMeterInformation> meter;
+        if (SUCCEEDED(device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(meter.GetAddressOf()))))
+            meter->GetPeakValue(&peak);
+        result.push_back({ name, flow == eCapture, peak });
     }
     return result;
 }

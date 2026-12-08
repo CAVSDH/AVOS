@@ -158,57 +158,77 @@ int main()
     std::thread detectorThread( [&] ()
     {
         std::string lastList;
+        int tick = 0;
         while (detectorRunning)
         {
+            //every 100ms: merge sessions by app (chrome often has several)
             std::map<std::string, bool> apps; //exe name -> playing?
+            std::map<std::string, float> peaks; //exe name -> loudest session
             for (const auto& app : listAudioApps())
+            {
                 apps[app.exe] = apps[app.exe] || app.active;
-
-            std::string list;
-            for (const auto& [exe, playing] : apps)
-                list += exe + (playing ? "  (playing)" : "") + "\n";
-
-            if (list != lastList)
-            {
-                std::cout << "\n---Apps with audio ---\n" << (list.empty() ? "(none)\n" : list) << std::flush;
-                lastList = list;
+                peaks[app.exe] = std::max(peaks[app.exe], app.peak);
             }
 
-            //detection step 3: send list to UI as JSON
-            juce::Array<juce::var> appArray;
-            for (const auto& [exe, playing] : apps)
-            {
-                juce::DynamicObject::Ptr a = new juce::DynamicObject();
-                a->setProperty("id", juce::String("app:" + exe));
-                a->setProperty("name", juce::String(exe));
-                a->setProperty("active", playing);
-                appArray.add(juce::var(a.get()));
-            }
-            juce::DynamicObject::Ptr msg = new juce::DynamicObject();
-            msg->setProperty("type", "audioApps");
-            msg->setProperty("apps", appArray);
-            wsServer.broadcast(juce::JSON::toString(juce::var(msg.get()), true).toStdString());
+            //Live meter for each app box (same msg type as mic-1 / speaker-out)
+            for (const auto& [exe, peak] : peaks)
+                wsServer.broadcastLevels("app:" + exe, peak, peak);
 
-            //hardware detection: send mics and speakers as their own list
-            juce::Array<juce::var> devArray;
-            for (const auto& dev : listAudioDevices())
+            //Live meter for each device  box
+            auto devices = listAudioDevices();
+            for (const auto& dev: devices)
             {
-                juce::DynamicObject::Ptr d = new juce::DynamicObject();
-                d->setProperty("id", juce::String(std::string("dev:") + (dev.isInput ? "in:" : "out:") + dev.name));
-                d->setProperty("name", juce::String(dev.name));
-                d->setProperty("kind", dev.isInput ? "source" : "destination");
-                devArray.add(juce::var(d.get()));
+                std::string devId = std::string("dev:") + (dev.isInput ? "in:" : "out:") + dev.name;
+                wsServer.broadcastLevels(devId, dev.peak, dev.peak);
             }
-            juce::DynamicObject::Ptr devMsg = new juce::DynamicObject();
-            devMsg->setProperty("type", "audioDevices");
-            devMsg->setProperty("devices", devArray);
-            wsServer.broadcast(juce::JSON::toString(juce::var(devMsg.get()), true).toStdString());
 
-            //wait 2 secs in small steps so shutdown doesnt hang
-            for (int i = 0; i < 20 && detectorRunning; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-});
+            //print + send the app and device lists every 2 secs
+            if (tick % 20 == 0)
+            {
+                std::string list;
+                for (const auto& [exe, playing] : apps)
+                    list += exe + (playing ? " (playing)" : "") + "\n";
+                if (list != lastList)
+                {
+                    std::cout << "\n--- Apps with audio ---\n" << (list.empty() ? "(none)\n" : list) << std::flush;
+                    lastList = list;
+                }
+
+                //detection step 3: send list to UI as JSON
+                juce::Array<juce::var> appArray;
+                for (const auto& [exe, playing] : apps)
+                {
+                    juce::DynamicObject::Ptr a = new juce::DynamicObject();
+                    a->setProperty("id", juce::String("app:" + exe));
+                    a->setProperty("name", juce::String(exe));
+                    a->setProperty("active", playing);
+                    appArray.add(juce::var(a.get()));
+                }
+                juce::DynamicObject::Ptr msg = new juce::DynamicObject();
+                msg->setProperty("type", "audioApps");
+                msg->setProperty("apps", appArray);
+                wsServer.broadcast(juce::JSON::toString(juce::var(msg.get()), true).toStdString());
+
+                //hardware detection: send mics and speakers as their own list
+                juce::Array<juce::var> devArray;
+                for (const auto& dev : devices)
+                {
+                    juce::DynamicObject::Ptr d = new juce::DynamicObject();
+                    d->setProperty("id", juce::String(std::string("dev:") + (dev.isInput ? "in:" : "out:") + dev.name));
+                    d->setProperty("name", juce::String(dev.name));
+                    d->setProperty("kind", dev.isInput ? "source" : "destination");
+                    devArray.add(juce::var(d.get()));
+                }
+                juce::DynamicObject::Ptr devMsg = new juce::DynamicObject();
+                devMsg->setProperty("type", "audioDevices");
+                devMsg->setProperty("devices", devArray);
+                wsServer.broadcast(juce::JSON::toString(juce::var(devMsg.get()), true).toStdString());
+            }
+            
+            ++tick;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    });
 
     std::cout << "========================================" << std::endl;
     std::cout << "  AVOS Audio Engine: Pan & Gain Demo   " << std::endl;
