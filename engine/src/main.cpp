@@ -15,6 +15,7 @@
 #include <algorithm>
 #include "AppSourceDetector.h"
 #include <map>
+#include "CompressorProcessor.h"
 
 std::string renderMeterBar(float level, int width = 15) {
     int filled = static_cast<int>(level * width * 6.0f);
@@ -92,6 +93,11 @@ int main()
     GateProcessor* gate = gatePtr.get();
     auto gateID = routingGraph.addNode(std::move(gatePtr));
 
+    //compressor
+    auto compPtr = std::make_unique<CompressorProcessor>(1); //mono, same as gain and gate
+    CompressorProcessor* comp = compPtr.get();
+    auto compID = routingGraph.addNode(std::move(compPtr));
+
     //panner
     auto pannerPtr = std::make_unique<PannerProcessor>();
     PannerProcessor* panner = pannerPtr.get();
@@ -100,16 +106,20 @@ int main()
     wsServer.registerParam("gain-1", "gain", [gain](float v) { gain->setGain(v); });
     wsServer.registerParam("panner-1", "pan", [panner](float v) { panner->setPanner(v); });
     wsServer.registerParam("gate-1", "threshold", [gate](float v) { gate->setThresholdDb(v); });
+    wsServer.registerParam("compressor-1", "threshold", [comp] (float v) { comp->setThresholdDb(v); });
+    wsServer.registerParam("compressor-1", "ratio", [comp] (float v) { comp->setRatio(v); });
 
     //connect mic (input)-> gain -> gate -> panner -> speakers (output)
     bool ok1 = routingGraph.connect(routingGraph.getAudioInputNodeID(), 0, gainID, 0);
     bool ok1b = routingGraph.connect(gainID, 0, gateID, 0);
-    bool ok2 = routingGraph.connect(gateID, 0, pannerID, 0);
+    bool ok2 = routingGraph.connect(gateID, 0, compID, 0);
+    bool ok2b = routingGraph.connect(compID, 0, pannerID, 0);
     bool ok3 = routingGraph.connect(pannerID, 0, routingGraph.getAudioOutputNodeID(), 0);
 
     std::cout << "mic->gain: " << ok1
         << ", gain->gate: " << ok1b
         << ", gate->panner: " << ok2
+        << ", comp->panner: " << ok2b
         << ", panner->output: " << ok3 << std::endl;
 
     using Kind = EngineWebSocketServer::EndpointKind;   // CHANGED: convenience alias
@@ -117,6 +127,7 @@ int main()
     wsServer.registerEndpoint("mic-1", routingGraph.getAudioInputNodeID(), 0, Kind::Source);
     wsServer.registerEndpoint("gain-1", gainID, 0, Kind::Internal);       // CHANGED: now tagged Internal — hidden from UI
     wsServer.registerEndpoint("gate-1", gateID, 0, Kind::Internal); 
+    wsServer.registerEndpoint("compressor-1", compID, 0, Kind::Internal);
     wsServer.registerEndpoint("panner-1", pannerID, 0, Kind::Internal);   // CHANGED: same
     wsServer.registerEndpoint("speaker-out", routingGraph.getAudioOutputNodeID(), 0, Kind::Destination);
 

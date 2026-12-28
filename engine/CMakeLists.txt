@@ -31,6 +31,7 @@ target_sources(av_flow_engine PRIVATE
     src/GateProcessor.h 
     src/AppSourceDetector.cpp
     src/AppSourceDetector.h 
+    src/CompressorProcessor.h
 )
 
 target_link_libraries(av_flow_engine PRIVATE 

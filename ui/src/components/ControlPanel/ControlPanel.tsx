@@ -83,6 +83,30 @@ export default function ControlPanel() {
           formatValue={(v) => `${v.toFixed(0)} dB`}
         />
       </div>
+
+      <div className="control-section">
+        <h3 className="control-section-title">Compressor</h3>
+        <SliderControl
+          label="Threshold"
+          min={-60}
+          max={0}
+          step={1}
+          defaultValue={-20}
+          node="compressor-1"
+          param="threshold"
+          formatValue={(v) => `${v.toFixed(0)} dB`}
+        />
+        <SliderControl
+          label="Ratio"
+          min={1}
+          max={20}
+          step={0.5}
+          defaultValue={4}
+          node="compressor-1"
+          param="ratio"
+          formatValue={(v) => `${v.toFixed(1)}:1`}
+        />
+      </div>
     </div>
   );
 }
