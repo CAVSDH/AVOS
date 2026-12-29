@@ -19,3 +19,9 @@ struct AudioDevice {
 
 //lists active audio devices like mic and speakers
 std::vector<AudioDevice> listAudioDevices();
+
+//volume controls volume: 0.0 = silent, 1.0 = full
+//each returns true if it found something and changed it
+bool setAppVolume(const std::string&exe, float volume); //exe "system" = system sounds
+bool setDeviceVolume(const std::string& name, bool isInput, float volume);
+bool setMasterVolume(float volume);

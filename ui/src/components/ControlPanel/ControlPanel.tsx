@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { sendSetParam } from '../../lib/engineSocket';
+import { useState, useEffect } from 'react';
+import { sendSetParam, onAudioApps } from '../../lib/engineSocket';
 import './controlpanel.css';
 
 interface SliderControlProps {
@@ -40,6 +40,18 @@ function SliderControl({ label, min, max, step, defaultValue, node, param, forma
 }
 
 export default function ControlPanel() {
+
+  const [apps, setApps] = useState<{ id: string; name: string; active: boolean }[]>([]);
+
+  useEffect(() => {
+    const stopApps = onAudioApps((msg) => setApps(msg.apps ?? []));
+    return () => {
+      stopApps();
+    };
+  }, []);
+
+  const percent = (v: number) => `${Math.round(v * 100)}%`;
+
   return (
     <div className="control-panel">
       <div className="control-section">
@@ -107,6 +119,20 @@ export default function ControlPanel() {
           formatValue={(v) => `${v.toFixed(1)}:1`}
         />
       </div>
+      <div className="control-section">
+        <h3 className="control-section-title">Levels</h3>
+
+        <SliderControl label="Master Volume" min={0} max={1} step={0.1} defaultValue={1}
+        node="master" param="volume" formatValue={percent} />
+        
+        <SliderControl label="System Sounds" min={0} max={1} step={0.1} defaultValue={1}
+        node="app:system" param="volume" formatValue={percent} />
+
+        {apps.map((app) => (
+          <SliderControl key ={app.id} label={app.name} min={0} max={1} step={0.01} defaultValue={1}
+            node={app.id} param="volume" formatValue={percent} />
+        ))}
     </div>
+  </div>
   );
 }

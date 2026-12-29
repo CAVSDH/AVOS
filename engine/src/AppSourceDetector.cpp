@@ -143,3 +143,137 @@ std::vector<AudioDevice> listAudioDevices() {
     if (SUCCEEDED(init)) CoUninitialize();
     return result;
 }
+
+// volume controls
+//starts COM when created, stops it when the function ends
+struct ComScope {
+    HRESULT hr;
+    ComScope() { hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED); }
+    ~ComScope() { if (SUCCEEDED(hr)) CoUninitialize(); }
+};
+
+bool setAppVolume(const std::string& exe, float volume)
+{
+    ComScope com;
+    volume = juce::jlimit(0.0f, 1.0f, volume);
+    bool changedAny = false;
+
+    Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+        return false;
+
+    Microsoft::WRL::ComPtr<IMMDeviceCollection> devices;
+    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices)))
+        return false;
+
+    UINT deviceCount = 0;
+    devices->GetCount(&deviceCount);
+
+    for (UINT d = 0; d < deviceCount; ++d)
+    {
+        Microsoft::WRL::ComPtr<IMMDevice> device;
+        if (FAILED(devices->Item(d, &device))) continue;
+
+        Microsoft::WRL::ComPtr<IAudioSessionManager2> manager;
+        if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)&manager))) continue;
+
+        Microsoft::WRL::ComPtr<IAudioSessionEnumerator> sessions;
+        if (FAILED(manager->GetSessionEnumerator(&sessions))) continue;
+
+        int sessionCount = 0;
+        sessions->GetCount(&sessionCount);
+
+        for (int s = 0; s < sessionCount; ++s)
+        {
+            Microsoft::WRL::ComPtr<IAudioSessionControl> control;
+            if (FAILED(sessions->GetSession(s, &control))) continue;
+
+            Microsoft::WRL::ComPtr<IAudioSessionControl2> control2;
+            if (FAILED(control.As(&control2))) continue;
+
+            bool isSystem = (control2->IsSystemSoundsSession() == S_OK);
+            bool matches = false;
+            if (exe == "system")
+            {
+                matches = isSystem;
+            }
+            else if (!isSystem)
+            {
+                DWORD pid = 0;
+                control2->GetProcessId(&pid);
+                matches = (exeNameForPid(pid) == exe);
+            }
+            if (!matches) continue;
+
+            //per app knob from windows' volume mixer
+            Microsoft::WRL::ComPtr<ISimpleAudioVolume> appVolume;
+            if(FAILED(control.As(&appVolume))) continue;
+
+            if(SUCCEEDED(appVolume->SetMasterVolume(volume, nullptr)))
+                changedAny = true;
+        }
+    }
+    return changedAny;
+}
+
+bool setDeviceVolume(const std::string& name, bool isInput, float volume)
+{
+    ComScope com;
+    volume = juce::jlimit(0.0f, 1.0f, volume);
+    
+    Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+        return false;
+
+    Microsoft::WRL::ComPtr<IMMDeviceCollection> devices;
+     if (FAILED(enumerator->EnumAudioEndpoints(isInput ? eCapture : eRender, DEVICE_STATE_ACTIVE, &devices)))
+        return false;
+
+        UINT count = 0;
+        devices->GetCount(&count);
+
+        for (UINT i = 0; i < count; ++i)
+        {
+            Microsoft::WRL::ComPtr<IMMDevice> device;
+            if (FAILED(devices->Item(i, &device))) continue;
+
+            Microsoft::WRL::ComPtr<IPropertyStore> props;
+            if (FAILED(device->OpenPropertyStore(STGM_READ, &props))) continue;
+
+            PROPVARIANT pv;
+            PropVariantInit(&pv);
+            std::string deviceName;
+            if (SUCCEEDED(props->GetValue(kFriendlyName, &pv)) && pv.vt == VT_LPWSTR)
+                deviceName = juce::String(pv.pwszVal).toStdString();
+            PropVariantClear(&pv);
+
+            if (deviceName != name) continue;
+
+            Microsoft::WRL::ComPtr<IAudioEndpointVolume> endpointVolume;
+            if (FAILED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&endpointVolume))) continue;
+            
+            return SUCCEEDED(endpointVolume->SetMasterVolumeLevelScalar(volume, nullptr));
+        }
+        return false;
+}
+
+bool setMasterVolume(float volume)
+{
+    ComScope com;
+    volume = juce::jlimit(0.0f, 1.0f, volume);
+
+    Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
+        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+            return false;
+
+    //master = whatever windows is currently playing through
+    Microsoft::WRL::ComPtr<IMMDevice> device;
+    if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device)))
+        return false;
+
+    Microsoft::WRL::ComPtr<IAudioEndpointVolume> endpointVolume;
+    if (FAILED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&endpointVolume)))
+        return false;
+
+    return SUCCEEDED(endpointVolume->SetMasterVolumeLevelScalar(volume, nullptr));
+}
