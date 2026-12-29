@@ -277,3 +277,80 @@ bool setMasterVolume(float volume)
 
     return SUCCEEDED(endpointVolume->SetMasterVolumeLevelScalar(volume, nullptr));
 }
+
+std::map<std::string, float> readVolumes()
+{
+    ComScope com;
+    std::map<std::string, float> result;
+
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator))))
+        return result;
+
+        //master = vol of whatever windows is playing through
+        ComPtr<IMMDevice> defaultDevice;
+        if(SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &defaultDevice)))
+        {
+            ComPtr<IAudioEndpointVolume> endpointVolume;
+            if (SUCCEEDED(defaultDevice->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&endpointVolume)))
+            {
+                float level = 0.0f;
+                if (SUCCEEDED(endpointVolume->GetMasterVolumeLevelScalar(&level)))
+                    result["master"] = level;
+            }
+        }
+
+    //each app's volume and system sounds, from every output device
+    ComPtr<IMMDeviceCollection> devices;
+    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices)))
+        return result;
+    UINT deviceCount = 0;
+    devices->GetCount(&deviceCount);
+
+    for (UINT d = 0; d < deviceCount; ++d)
+    {
+        ComPtr<IMMDevice> device;
+        if (FAILED(devices->Item(d, &device))) continue;
+
+        ComPtr<IAudioSessionManager2> manager;
+        if (FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)&manager))) continue;
+
+        ComPtr<IAudioSessionEnumerator> sessions;
+        if (FAILED(manager->GetSessionEnumerator(&sessions))) continue;
+
+        int sessionCount = 0;
+        sessions->GetCount(&sessionCount);
+
+        for (int s = 0; s < sessionCount; ++s)
+        {
+            ComPtr<IAudioSessionControl> control;
+            if (FAILED(sessions->GetSession(s, &control))) continue;
+
+            ComPtr<IAudioSessionControl2> control2;
+            if(FAILED(control.As(&control2))) continue;
+
+            std::string key;
+            if (control2->IsSystemSoundsSession() == S_OK)
+            {
+                key = "app:system";
+            }
+            else
+            {
+                DWORD pid = 0;
+                control2->GetProcessId(&pid);
+                if (pid == GetCurrentProcessId()) continue; //skip AVOS
+                std::string exe = exeNameForPid(pid);
+                if (exe.empty()) continue;
+                key = "app:" + exe;
+            }
+
+            ComPtr<ISimpleAudioVolume> appVolume;
+            if (FAILED(control.As(&appVolume))) continue;
+
+            float level = 1.0f;
+            if (SUCCEEDED(appVolume->GetMasterVolume(&level)))
+                result.emplace(key, level); //keep the first one found
+        }
+    }
+    return result;
+}

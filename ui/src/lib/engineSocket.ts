@@ -65,6 +65,9 @@ interface AudioDevicesMessage {
   devices: AudioDevice[];
 }
 
+export interface AppVolume { id: string; volume: number; }
+interface VolumesMessage { type: 'volumes'; volumes: AppVolume[]; }
+
 type EngineMessage = 
   | EndpointsMessage 
   | ConnectAckMessage 
@@ -72,8 +75,8 @@ type EngineMessage =
   | LevelsMessage 
   | DeviceListMessage
   | AudioAppsMessage
-  | AudioDevicesMessage;
-
+  | AudioDevicesMessage
+  | VolumesMessage;
 type Listener<T> = (payload: T) => void;
 
 const endpointsListeners = new Set<Listener<EndpointsMessage>>();
@@ -82,7 +85,14 @@ const disconnectAckListeners = new Set<Listener<DisconnectAckMessage>>();
 const levelsListeners = new Set<Listener<LevelsMessage>>();
 const deviceListListeners = new Set<Listener<DeviceListMessage>>();
 const audioAppsListeners = new Set<Listener<AudioAppsMessage>>();
+const volumesListeners = new Set <Listener<VolumesMessage>>();
 const audioDevicesListeners = new Set<Listener<AudioDevicesMessage>>(); 
+
+
+//latest copy of each list msg 
+let lastEndpoints: EndpointsMessage | null = null;
+let lastAudioApps: AudioAppsMessage | null = null;
+let lastAudioDevices: AudioDevicesMessage | null = null;
 
 let socket: WebSocket | null = null;
 
@@ -105,26 +115,41 @@ function connect(url = 'ws://localhost:9001') {
 
     switch (msg.type) {
       case 'endpoints':
+        lastEndpoints = msg;
         endpointsListeners.forEach((fn) => fn(msg));
         break;
+
       case 'connect':
         connectAckListeners.forEach((fn) => fn(msg));
         break;
+
       case 'disconnect':
         disconnectAckListeners.forEach((fn) => fn(msg));
         break;
+
       case 'levels':
         levelsListeners.forEach((fn) => fn(msg));
         break;
+
       case 'deviceList':
         deviceListListeners.forEach((fn) => fn(msg));
         break;
+
       case "audioApps":
+        lastAudioApps = msg;
         audioAppsListeners.forEach((fn) => fn(msg));
         break;
+
+      case 'volumes':
+        console.log('volumes', msg.volumes); //temp for testing
+        volumesListeners.forEach((fn) => fn(msg));
+        break;
+
       case "audioDevices":
+        lastAudioDevices = msg;
         audioDevicesListeners.forEach((fn) => fn(msg));
         break;
+
       default:
         console.warn('engineSocket: unhandled message type', msg);
     }
@@ -144,6 +169,7 @@ connect();
 
 export function onEndpoints(fn: Listener<EndpointsMessage>) {
   endpointsListeners.add(fn);
+  if (lastEndpoints) fn(lastEndpoints);
   return () => endpointsListeners.delete(fn);
 }
 
@@ -169,6 +195,7 @@ export function onDeviceList(fn: Listener<DeviceListMessage>) {
 
 export function onAudioApps(fn: Listener<AudioAppsMessage>) {
   audioAppsListeners.add(fn);
+  if (lastAudioApps) fn(lastAudioApps);
   return () => audioAppsListeners.delete(fn);
 }
 export function sendConnect(from: string, to: string) {
@@ -187,5 +214,11 @@ export function sendSetParam(node: string, param: string, value: number) {
 
 export function onAudioDevices(fn: Listener<AudioDevicesMessage>) {
   audioDevicesListeners.add(fn);
+  if (lastAudioDevices) fn(lastAudioDevices);
   return () => audioDevicesListeners.delete(fn);
+}
+
+export function onVolumes(fn: Listener<VolumesMessage>) {
+  volumesListeners.add(fn);
+  return () => volumesListeners.delete(fn);
 }

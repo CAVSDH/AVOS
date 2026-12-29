@@ -166,8 +166,7 @@ int main()
 
     //detection pt 2: check apps with audio every 2 secs, print only when list changes
     std::atomic<bool> detectorRunning{true};
-    std::thread detectorThread( [&] ()
-    {
+    std::thread detectorThread([&]() {
         std::string lastList;
         int tick = 0;
         while (detectorRunning)
@@ -191,6 +190,23 @@ int main()
             {
                 std::string devId = std::string("dev:") + (dev.isInput ? "in:" : "out:") + dev.name;
                 wsServer.broadcastLevels(devId, dev.peak, dev.peak);
+            }
+
+            //every 0.5 secs: send windows' current volumes so ui sliders can follow
+            if (tick % 5 == 0)
+            {
+                juce::Array<juce::var> list;
+                for (auto& [id, volume] : readVolumes())
+                {
+                    juce::DynamicObject::Ptr item = new juce::DynamicObject();
+                    item->setProperty("id", juce::String(id));
+                    item->setProperty("volume", volume);
+                    list.add(juce::var(item.get()));
+                }
+                juce::DynamicObject::Ptr msg = new juce::DynamicObject();
+                msg->setProperty("type", "volumes");
+                msg->setProperty("volumes", list);
+                wsServer.broadcast(juce::JSON::toString(juce::var(msg.get())).toStdString());
             }
 
             //print + send the app and device lists every 2 secs

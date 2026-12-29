@@ -59,7 +59,7 @@ export default function ControlPanel() {
         <SliderControl
           label="Level"
           min={0}
-          max={1} //replace with 2 if want 200% (can boost along with turn down)
+          max={5} //replace with 2 if want 200% (can boost along with turn down)
           step={0.01}
           defaultValue={1.0}
           node="gain-1"
@@ -135,4 +135,5 @@ export default function ControlPanel() {
     </div>
   </div>
   );
+
 }

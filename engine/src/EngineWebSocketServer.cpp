@@ -1,6 +1,18 @@
 #include "EngineWebSocketServer.h"
 #include <juce_core/juce_core.h>
 #include <iostream>
+#include "AppSourceDetector.h"
+
+//handles volume sliders for apps, devices and master
+//node examples: "master", "app.chrome.exe", "app:system", "dev:out:Speakers (Realtek(R) Audio)"
+static bool handleVolume(const std::string& node, float value)
+{
+    if (node == "master")           return setMasterVolume(value);
+    if (node.rfind("app", 0) ==0)           return setAppVolume(node.substr(4), value);
+    if (node.rfind("dev:in:", 0) ==0)           return setDeviceVolume(node.substr(7), true, value);
+    if (node.rfind("dev:out:", 0) ==0)           return setDeviceVolume(node.substr(8), false, value); 
+    return false;
+}
 
 void EngineWebSocketServer::handleMessage(const std::string& raw)
 {
@@ -72,6 +84,12 @@ void EngineWebSocketServer::handleMessage(const std::string& raw)
         std::string node = json["node"].toString().toStdString();
         std::string param = json["param"].toString().toStdString();
         float value = (float) json["value"];
+
+        if (param == "volume" && handleVolume(node, value))
+        {
+            std::cout << "volume OK: " << node << " = " << value << std::endl;
+            return;
+        }
 
         auto it = paramSetters.find(node + "." + param);
         if (it != paramSetters.end())

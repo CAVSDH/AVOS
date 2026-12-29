@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <map>
 
 struct AudioApp {
     std::string exe;
@@ -25,3 +26,7 @@ std::vector<AudioDevice> listAudioDevices();
 bool setAppVolume(const std::string&exe, float volume); //exe "system" = system sounds
 bool setDeviceVolume(const std::string& name, bool isInput, float volume);
 bool setMasterVolume(float volume);
+
+//reads the current volumes from windows (0.0-1.0)
+//keys: "master", "app:system", "app:<exe>" for each app
+std::map<std::string, float> readVolumes();
