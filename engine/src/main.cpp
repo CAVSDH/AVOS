@@ -115,6 +115,7 @@ int main()
     bool ok2 = routingGraph.connect(gateID, 0, compID, 0);
     bool ok2b = routingGraph.connect(compID, 0, pannerID, 0);
     bool ok3 = routingGraph.connect(pannerID, 0, routingGraph.getAudioOutputNodeID(), 0);
+        bool ok3b = routingGraph.connect(pannerID, 1, routingGraph.getAudioOutputNodeID(), 1); 
 
     std::cout << "mic->gain: " << ok1
         << ", gain->gate: " << ok1b

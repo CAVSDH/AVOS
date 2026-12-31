@@ -141,7 +141,6 @@ function connect(url = 'ws://localhost:9001') {
         break;
 
       case 'volumes':
-        console.log('volumes', msg.volumes); //temp for testing
         volumesListeners.forEach((fn) => fn(msg));
         break;
 
